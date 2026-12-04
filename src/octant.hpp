@@ -77,6 +77,18 @@ struct Quadrant {
         return Quadrant(x+ (add_x)*offset, y + (add_y)*offset, l+1);
     }
 
+    std::array<Quadrant,4> allChilds() const {
+        std::array<Quadrant, 4> children;
+        
+        auto [x,y,l] = retrieveXYL();
+        uint64_t offset = size() >> 1;
+        for (int i = 0; i < 4; i++) { // 
+            bool add_x = i&1, add_y = (i>>1);
+            children[i] = Quadrant(x+(add_x)*offset, y + (add_y)*offset, l+1);
+        }
+        return children;
+    }
+
     Quadrant dfd() const { return Quadrant(morton(), DMAX); } // same Id, but Dmax depth
     Quadrant dld() const {
         // set all the least significant bits to 1, this will give the last quadrant.
@@ -92,6 +104,31 @@ struct Quadrant {
         auto a_remaining = morton();
         auto b_remaining = b.morton() & (~0ULL << (2*(DMAX-a_level))); // clear b's lowest bits in id.
         return (a_remaining == b_remaining) && a_level < b_level;
+    }
+
+
+    /// @brief Returns the neighbors of the current quadrant. An interior quadrant has 8 neighbors,
+    /// a quadrant on the boundary has only 5 neighbors and a quadrant at the corners only has 3
+    /// neighbors.
+    /// @return list of neighbors and the # of neighbors in the list.
+    std::pair<std::array<Quadrant, 8>, int> neighbors() const  {
+        std::array<Quadrant, 8> result;
+
+        auto [x, y, l] = retrieveXYL();
+        int64_t x_l = static_cast<int64_t>(x), y_l = static_cast<int64_t>(y);
+        auto sz = size();
+
+        int p = 0;
+        for(int i : std::array{-1, 0, 1}) {
+            for (int j : std::array{-1, 0, 1}) {
+                if (i == 0 && j == 0) continue;
+                int64_t n_x = x_l + i * sz, n_y = y_l + j*sz;
+                if (n_x < 0 || n_y < 0 || n_x >= (1LL<<DMAX) || n_y >= (1LL<<DMAX)) continue;
+                result[p++] = Quadrant(n_x, n_y, l);
+            }
+        }
+        std::sort(result.begin(), result.begin() +p);
+        return {result,p};
     }
 
     auto operator<=>(const Quadrant&) const = default; // integer order
@@ -113,26 +150,6 @@ Quadrant nearestCommonAncestor(const Quadrant& a, const Quadrant& b) {
     return Quadrant(new_id, min_level); 
 }
 
-// returns the neighbors of the given quadrant.
-inline std::pair<std::array<Quadrant, 8>, int> neighbors(const Quadrant& q) {
-    std::array<Quadrant, 8> result;
-
-    auto [x, y, l] = q.retrieveXYL();
-    int64_t x_l = static_cast<int64_t>(x), y_l = static_cast<int64_t>(y);
-    auto sz = q.size();
-
-    int p = 0;
-    for(int i : std::array{-1, 0, 1}) {
-        for (int j : std::array{-1, 0, 1}) {
-            if (i == 0 && j == 0) continue;
-            int64_t n_x = x_l + i * sz, n_y = y_l + j*sz;
-            if (n_x < 0 || n_y < 0 || n_x >= (1LL<<DMAX) || n_y >= (1LL<<DMAX)) continue;
-            result[p++] = Quadrant(n_x, n_y, l);
-        }
-    }
-    std::sort(result.begin(), result.begin() +p);
-    return {result,p};
-}
 
 inline std::ostream& operator<<(std::ostream& os, const Quadrant& quadrant) {
     auto [x_anchor, y_anchor, level] = quadrant.retrieveXYL(); 
