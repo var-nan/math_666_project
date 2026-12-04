@@ -77,7 +77,7 @@ struct Quadrant {
         return Quadrant(x+ (add_x)*offset, y + (add_y)*offset, l+1);
     }
 
-    std::array<Quadrant,4> allChilds() const {
+    std::array<Quadrant,4> children() const {
         std::array<Quadrant, 4> children;
         
         auto [x,y,l] = retrieveXYL();
