@@ -157,6 +157,8 @@ inline std::ostream& operator<<(std::ostream& os, const Quadrant& quadrant) {
     return os;
 }
 
+static Quadrant root{0,0, 0};
+
 static_assert(sizeof(Quadrant) == 8);
 static_assert(std::is_trivially_copyable_v<Quadrant>);
 

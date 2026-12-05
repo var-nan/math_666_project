@@ -4,6 +4,7 @@
 #include <vector>
 #include <algorithm>
 #include <thread>
+#include <new>
 
 
 /// @brief Partitions the space, nearly uniformly.
@@ -12,6 +13,7 @@ std::vector<std::size_t> partition(size_t n, size_t n_partitions) {
     
     std::vector<std::size_t> offsets(n_partitions+1);
     size_t p_size = (n + n_partitions -1)/n_partitions;
+    offsets[0] = 0;
     for (std::size_t i = 1, current = p_size; i < n_partitions; i++, current += p_size) {
         offsets[i] = current;
     }
@@ -20,8 +22,8 @@ std::vector<std::size_t> partition(size_t n, size_t n_partitions) {
     return offsets; 
 }
 
-template<typename T>
-struct Payload {
+template<typename T> // seperate cache line for each struct.
+struct alignas(std::hardware_destructive_interference_size) Payload {
     std::vector<T> tree;
 };
 
