@@ -55,7 +55,8 @@ LinearTree completeQuadtree(std::vector<Quadrant> quadrants, std::size_t n_threa
     
     auto offsets = partition(quadrants.size(), n_threads);
 
-    std::vector<Payload<Quadrant>> outs(n_threads);
+    struct alignas(CACHE_LINE) Payload { LinearTree tree; };
+    std::vector<Payload> outs(n_threads);
 
     // this should call completeRegion inside.
     parallelRun(n_threads, [&](std::size_t tid) {
@@ -115,79 +116,18 @@ LinearTree completeQuadtree(std::vector<Quadrant> quadrants, std::size_t n_threa
 }
 
 
-
-void refine(const std::vector<std::pair<std::uint32_t, std::uint32_t>>& points, std::size_t np_max, std::size_t n_threads) {
-    
-    // Phase 0: preparation.
-    // std::size_t n_threads = num_threads;
-
-    // build list of quadrants with given mesh points
-    std::vector<Quadrant> fine_quadrants;
-    fine_quadrants.reserve(points.size());
-
-    for (const auto& [x,y] : points) {
-        fine_quadrants.emplace_back(x, y, DMAX);
-    }
-
-    std::sort(fine_quadrants.begin(), fine_quadrants.end()); // TODO:: parallel sort later.
-
-    // Phase 1:  carve the domain into blocks.
-    std::vector<Block<Quadrant>> blocks;
-    std::size_t block_threshold = points.size()/(8 * n_threads);
-    
-    // do dfs
-    std::array<Quadrant, 4* DMAX> st;
-    int idx = 0;
-    st[idx++] = root;
-
-    auto begin_it = fine_quadrants.cbegin(), end_it = fine_quadrants.cend();
-    
-    while (idx > 0) {
-        auto current = st[--idx];
-        
-        // count number of points in this quadrant
-        auto dfd = current.dfd(), dld = current.dld();
-        auto lb_it = std::lower_bound(begin_it, end_it, current);
-        auto ub_it = std::upper_bound(begin_it, end_it, dld);
-
-        std::size_t lb_idx = std::distance(begin_it, lb_it);
-        std::size_t ub_idx = std::distance(begin_it, ub_it);
-        std::size_t count = ub_idx - lb_idx;
-
-        if (count <= np_max || current.level() == DMAX) {
-            // this is a leaf.
-            blocks.emplace_back(current, lb_idx, ub_idx);
-        } else if (count <= block_threshold) {
-            blocks.emplace_back(current, lb_idx, ub_idx);
-        } else { // this quadrant is too big, split it, push its children to stack.
-            // add four children to the stack in reverse order.
-            auto children = current.children();
-            for (auto c  = children.rbegin(); c != children.rend(); ++c)
-                st[idx++] = *c;
-        }
-
-    }
-
-    std::vector<std::size_t> weights;
-    weights.reserve(blocks.size());
-    for (const auto& block : blocks) {
-        weights.push_back(block.hi - block.lo + 1);
-    }
-
-    auto partitions = partitionWeighted(weights, n_threads);
-    // Phase 2: refine each block.
-
-}
-
+struct Block {
+    Quadrant q; // quadrant representing the block.
+    std::size_t lo; // start index of block in z-order.
+    std::size_t hi; // end index of block in z-order.
+};
 
 template <class Emit>
-void refine(Quadrant q, std::size_t lo, std::size_t hi,
-            const std::vector<Quadrant>& keys,
+void refine(Quadrant q, std::size_t lo, std::size_t hi, const std::vector<Quadrant>& keys,
             std::size_t nMax, std::size_t T, Emit&& emit) {
-    struct Item { Quadrant q; std::size_t lo, hi; };
  
     // At most 3 unprocessed siblings per level along the current path, plus 4.
-    std::array<Item, 3 * DMAX + 4> stack;
+    std::array<Block, 3 * DMAX + 4> stack;
     std::size_t top = 0;
     stack[top++] = {q, lo, hi};
  
@@ -195,7 +135,7 @@ void refine(Quadrant q, std::size_t lo, std::size_t hi,
     const auto base = keys.begin();
  
     while (top > 0) {
-        const Item cur = stack[--top];
+        const Block cur = stack[--top];
         const std::size_t count = cur.hi - cur.lo;
  
         if (count <= stopAt || cur.q.level() == DMAX) {
@@ -224,6 +164,11 @@ void refine(Quadrant q, std::size_t lo, std::size_t hi,
 }
 
 
+/// @brief Constructs a complete linear quadtree in parallel from a list of points.
+/// @param points - list of points
+/// @param np_max - maximum number of points per quadrant.
+/// @param n_threads - number of threads to construct the quadtree in parallel
+/// @return LinearTree
 inline LinearTree points2Octree(const std::vector<std::pair<std::uint32_t, std::uint32_t>>& points,
                                 std::size_t np_max, std::size_t n_threads) {
     assert(np_max >= 1);
@@ -243,7 +188,6 @@ inline LinearTree points2Octree(const std::vector<std::pair<std::uint32_t, std::
     const std::size_t n = keys.size();
  
     // ---- Phase 1: carve the domain into blocks ----------------------------
-    struct Block { Quadrant q; std::size_t lo, hi; };   // points of q: keys[lo, hi)
     std::vector<Block> blocks;
     const std::size_t block_threshold = n / (8 * n_threads);
  
@@ -258,7 +202,8 @@ inline LinearTree points2Octree(const std::vector<std::pair<std::uint32_t, std::
     const auto offsets = partitionWeighted(weights, n_threads);
  
     // One output per thread, each on its own cache line (no false sharing).
-    std::vector<Payload<Quadrant>> outs(n_threads);
+    struct alignas(CACHE_LINE) Payload { LinearTree tree; };
+    std::vector<Payload> outs(n_threads);
  
     parallelRun(static_cast<int>(n_threads), [&](int tid) {
         LinearTree local;
@@ -279,7 +224,5 @@ inline LinearTree points2Octree(const std::vector<std::pair<std::uint32_t, std::
     for (const auto& s : outs) tree.insert(tree.end(), s.tree.begin(), s.tree.end());
     return tree;
 }
-
-
 
 #endif

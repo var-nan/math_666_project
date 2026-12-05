@@ -15,6 +15,7 @@
 #include "octant.hpp"
 
 constexpr int num_threads = NUM_THREADS;
+constexpr std::size_t CACHE_LINE = std::hardware_destructive_interference_size;
 
 
 /// @brief Partitions the space, nearly uniformly.
@@ -33,6 +34,10 @@ std::vector<std::size_t> partition(size_t n, size_t n_partitions) {
 }
 
 
+/// @brief Partitioning the quadrants among different workers.
+/// @param weights 
+/// @param p 
+/// @return 
 inline 
 // std::array<std::size_t, num_threads + 1> 
 std::vector<std::size_t> partitionWeighted(const std::vector<std::uint64_t>& weights, std::size_t p) {
@@ -69,17 +74,17 @@ std::vector<std::size_t> partitionWeighted(const std::vector<std::uint64_t>& wei
 }
 
 
-template<typename T> // seperate cache line for each struct.
-struct alignas(std::hardware_destructive_interference_size) Payload {
-    std::vector<T> tree;
-};
+// template<typename T> // seperate cache line for each struct.
+// struct alignas(std::hardware_destructive_interference_size) Payload {
+//     std::vector<T> tree;
+// };
 
-template<typename T>
-struct Block {
-    T quadrant;
-    std::size_t lo;
-    std::size_t hi;
-};
+// template<typename T>
+// struct Block {
+//     T quadrant;
+//     std::size_t lo;
+//     std::size_t hi;
+// };
 
 template<class Func>
 void parallelRun(int n_threads, Func func) {
