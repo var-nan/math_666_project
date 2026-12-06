@@ -21,7 +21,7 @@ int main(){
 
   uint32_t h=1u<<(DMAX-2); 
   Quadrant q(h,h,2);
-  auto [arr,n]=neighbors(q); 
+  auto [arr,n]=q.neighbors(); 
   std::cout<<"interior neighbours: "<<n<<"\n";
   for(int i=0;i<n;i++) 
   std::cout<<"  "<<arr[i]<<"\n";
