@@ -5,6 +5,7 @@
 //                  [--seed 1] [--results results.csv] [--plot prefix] [--check]
 //
 //   --dist     uniform | gaussian | circle
+//   --sigma    standard deviation of the gaussian distribution (default 0.05)
 //   --n        number of points
 //   --nmax     max points per leaf (N^p_max)
 //   --threads  number of std::threads
@@ -32,6 +33,7 @@ int main(int argc, char** argv) {
     std::string dist = "gaussian", results, plot;
     std::size_t n = 100000, nmax = 1, threads = 1, reps = 1;
     unsigned seed = 1;
+    double sigma = 0.05;
     bool check = false;
 
     for (int i = 1; i < argc; ++i) {
@@ -45,6 +47,7 @@ int main(int argc, char** argv) {
         else if (a == "--nmax") nmax = std::stoull(next());
         else if (a == "--threads") threads = std::stoull(next());
         else if (a == "--reps") reps = std::stoull(next());
+        else if (a == "--sigma") sigma = std::stod(next());
         else if (a == "--seed") seed = static_cast<unsigned>(std::stoul(next()));
         else if (a == "--results") results = next();
         else if (a == "--plot") plot = next();
@@ -54,7 +57,7 @@ int main(int argc, char** argv) {
     if (threads < 1 || nmax < 1) { std::cerr << "threads and nmax must be >= 1\n"; return 1; }
 
     Points pts = dist == "uniform"  ? uniformPoints(n, seed)
-               : dist == "gaussian" ? gaussianPoints(n, 0.05, seed)
+               : dist == "gaussian" ? gaussianPoints(n, sigma, seed)
                : dist == "circle"   ? circlePoints(n, 0.3, 0.002, seed)
                : Points{};
     if (pts.empty() && n > 0) { std::cerr << "unknown --dist " << dist << "\n"; return 1; }
