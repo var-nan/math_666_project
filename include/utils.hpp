@@ -24,7 +24,6 @@ constexpr std::size_t CACHE_LINE = std::hardware_destructive_interference_size;
 std::vector<std::size_t> partition(size_t n, size_t n_partitions) {
     
     std::vector<std::size_t> offsets(n_partitions+1);
-    size_t p_size = (n)/n_partitions;
     offsets[0] = 0;
     for (std::size_t i = 1; i < n_partitions; i++) {
         offsets[i] = (i * n)/n_partitions;
@@ -72,6 +71,13 @@ std::vector<std::size_t> partitionWeighted(const std::vector<std::uint64_t>& wei
         offsets[t] = static_cast<std::size_t>(it - E.begin());
     }
     return offsets;
+}
+
+inline std::vector<std::size_t> equalOffsets(std::size_t n, std::size_t p) {
+    std::vector<std::size_t> o(p+1);
+    for (std::size_t t = 0; t <= p; ++t)
+        o[t] = t*n/p;
+    return o;
 }
 
 

@@ -49,8 +49,14 @@ struct LocalBalanceResult {
 // Balance every block independently, in parallel (Algorithm 11, step 2).
 // Cross-block violations remain; they are fixed by the boundary stage.
 inline LocalBalanceResult localBalance(const LinearTree& tree, std::size_t n_threads,
-                                       std::size_t blocksPerThread = 8) {
+                                       std::size_t blocksPerThread = 8, PhaseTimes *times = nullptr) {
+
+    Timer timer;
     auto blocks = makeBalanceBlocks(tree, n_threads, blocksPerThread);
+    if (times) {
+        times->blocks = timer.seconds();
+        timer.restart();
+    }
 
     // work of a block ~ its number of leaves (+1: even a trivial block costs something)
     std::vector<std::uint64_t> w;
@@ -90,6 +96,7 @@ inline LocalBalanceResult localBalance(const LinearTree& tree, std::size_t n_thr
             ++bi;
         }
     }
+    if (times) times->local = timer.seconds();
     return res;
 }
 

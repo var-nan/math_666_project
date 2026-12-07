@@ -170,20 +170,30 @@ void refine(Quadrant q, std::size_t lo, std::size_t hi, const std::vector<Quadra
 /// @param n_threads - number of threads to construct the quadtree in parallel
 /// @return LinearTree
 inline LinearTree points2Octree(const std::vector<std::pair<std::uint32_t, std::uint32_t>>& points,
-                                std::size_t np_max, std::size_t n_threads) {
+                                std::size_t np_max, std::size_t n_threads, PhaseTimes *times = nullptr) {
+
+    Timer timer;
     assert(np_max >= 1);
 
     // const std::size_t n_threads = num_threads;
 
  
     // ---- Phase 0: preparation ---------------------------------------------
-    std::vector<Quadrant> keys;
-    keys.reserve(points.size());
-    for (const auto& [x, y] : points) {
-        assert(x < (1u << DMAX) && y < (1u << DMAX));
-        keys.emplace_back(x, y, DMAX);
+    std::vector<Quadrant> keys(points.size());
+    {
+        auto o = equalOffsets(points.size(), n_threads);
+        parallelRun(static_cast<int>(n_threads), [&](int tid) {
+            for (std::size_t i = o[tid]; i < o[tid+1]; ++i) {
+                const auto [x,y] = points[i];
+                assert(x < (1u << DMAX) && y < (1u << DMAX));
+                keys[i] = Quadrant(x,y, DMAX);
+            }
+        });
     }
-    std::sort(keys.begin(), keys.end());   // TODO: parallel sort
+    parallelSort(keys, n_threads);
+    if (times) {
+        times->sort = timer.seconds(); timer.restart();
+    }
  
     const std::size_t n = keys.size();
  
@@ -222,6 +232,7 @@ inline LinearTree points2Octree(const std::vector<std::pair<std::uint32_t, std::
     LinearTree tree;
     tree.reserve(total);
     for (const auto& s : outs) tree.insert(tree.end(), s.tree.begin(), s.tree.end());
+    if (times) times->construct = timer.seconds();
     return tree;
 }
 
