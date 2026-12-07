@@ -11,6 +11,7 @@
 #include <new>
 #include <span>
 #include <cassert>
+#include <chrono>
 
 #include "octant.hpp"
 
@@ -108,5 +109,23 @@ int64_t get_lb_idx(std::span<const Quadrant> sp, Quadrant q) {
     if (it != last) idx = std::distance(first, it);
     return idx;
 }
+
+// Wall-clock seconds since construction (or since the last restart()).
+struct Timer {
+    std::chrono::steady_clock::time_point t0 = std::chrono::steady_clock::now();
+    void restart() { t0 = std::chrono::steady_clock::now(); }
+    double seconds() const {
+        return std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+    }
+};
+
+// Per-phase timings of one run (seconds).
+struct PhaseTimes {
+    double sort = 0;        // points -> keys, parallel sort           (Algorithm 1)
+    double construct = 0;   // refine into blocks + parallel refine    (Algorithm 1)
+    double blocks = 0;      // balancing blocks (BlockPartition)       (Algorithm 4)
+    double local = 0;       // parallel BalanceSubtree per block       (Algorithm 7)
+    double boundary = 0;    // boundary ripple                         (Algorithm 9)
+};
 
 #endif
