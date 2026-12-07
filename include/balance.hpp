@@ -1,3 +1,5 @@
+#ifndef FEM_BALANCE_HPP
+#define FEM_BALANCE_HPP
 
 #include "octant.hpp"
 #include "linear_tree.hpp"
@@ -10,35 +12,39 @@
 
 constexpr std::size_t NPOS = std::numeric_limits<std::size_t>::max();
 
-using LinearTree = std::vector<Quadrant>;
-
 // Index of the greatest element of the sorted tree that is <= key, or NPOS.
-// In a complete linear tree, with key a finest-level cell, this is exactly the
-// leaf containing the cell. In an incomplete tree the result may not contain 
-// the key.
+// In a COMPLETE linear tree, with key a finest-level cell (e.g. q.dfd()),
+// this is exactly the leaf containing that cell.
+// In an incomplete tree the result may not contain the key: check with
+// isAncestorOf / == before trusting it (paper, end of Section 3.5.3).
 inline std::size_t findContaining(const LinearTree& tree, Quadrant key) {
     auto it = std::upper_bound(tree.begin(), tree.end(), key);
     if (it == tree.begin()) return NPOS;
-    return static_cast<std::size_t>(it - tree.begin())-1;
+    return static_cast<std::size_t>(it - tree.begin()) - 1;
 }
 
 // Pre: tree is sorted, linear and complete.
-// Balanced (0-balance): no two leaves that share an edge or a corner differ by more than
-// one level.
-// It is enough to look for coarser neighbors. for each leaf qand each same-size neighbor cell
-// c of q, find the leaf containing c's first finest cell. If that leaf is coarser than 1-1, it
-// touches q and violates 2:1. Every violating pair is found from f, because f's same-size neighbor
-// cell in C's direction lies inside C. 
-inline bool isBalanced(const LinearTree& tree, std::pair<Quadrant, Quadrant>* violation = nullptr) {
-    
+// Balanced (0-balance): no two leaves that share an edge OR a corner differ
+// by more than one level.
+//
+// It is enough to look for COARSER neighbours: for each leaf q (level l) and
+// each same-size neighbour cell c of q, find the leaf containing c's first
+// finest cell. If that leaf is coarser than l-1, it touches q and violates
+// 2:1. Every violating pair (fine f, coarse C) is found from f, because
+// f's same-size neighbour cell in C's direction lies inside C (aligned cells
+// either nest or are disjoint, Property 5).
+//
+// If `violation` is non-null, the first offending pair is stored there.
+inline bool isBalanced(const LinearTree& tree,
+                       std::pair<Quadrant, Quadrant>* violation = nullptr) {
     for (const Quadrant& q : tree) {
         const int l = q.level();
-        if (l < 2) continue;
+        if (l < 2) continue;                       // nothing can be 2 levels coarser
         auto [nbrs, k] = q.neighbors();
-        for (int i = 0; i < k; i++) {
+        for (int i = 0; i < k; ++i) {
             std::size_t j = findContaining(tree, nbrs[i].dfd());
-            if (j == NPOS) continue;
-            if (tree[j].level() < l-1) {
+            if (j == NPOS) continue;               // cannot happen in a complete tree
+            if (tree[j].level() < l - 1) {
                 if (violation) *violation = {q, tree[j]};
                 return false;
             }
@@ -47,40 +53,36 @@ inline bool isBalanced(const LinearTree& tree, std::pair<Quadrant, Quadrant>* vi
     return true;
 }
 
-// repeatedly split every leaf that is >= 2levels coarser than some neighbor, until nothing chnages.
-// produces the uniqe least balanced refinement. O(n log n) per pass, upt to DMAX passes.
+// Reference balancer for tests: repeatedly split every leaf that is >= 2 levels
+// coarser than some neighbour, until nothing changes. Produces the unique
+// least balanced refinement (paper, footnote 3). O(n log n) per pass, up to
+// ~DMAX passes: fine for test-sized trees only.
 inline LinearTree bruteForceBalance(LinearTree tree) {
-
-    for (; ;) {
+    for (;;) {
         std::vector<char> split(tree.size(), 0);
         bool any = false;
-        for (const auto& q : tree) {
+        for (const Quadrant& q : tree) {
             const int l = q.level();
             if (l < 2) continue;
             auto [nbrs, k] = q.neighbors();
-            for (int i = 0; i < k; i++) {
+            for (int i = 0; i < k; ++i) {
                 std::size_t j = findContaining(tree, nbrs[i].dfd());
-                if (j != NPOS && tree[j].level() < l-1) {
-                    split[j] = 1;
-                    any = true;
-                }
+                if (j != NPOS && tree[j].level() < l - 1) { split[j] = 1; any = true; }
             }
         }
         if (!any) return tree;
         LinearTree next;
-        next.reserve(tree.size() + 3 * tree.size()/4);
-        for (std::size_t i = 0; i < tree.size(); i++) {
-            if (split[i]) {
-                auto children = tree[i].children();
-                next.insert(next.end(), children.begin(), children.end());
-            } else next.push_back(tree[i]);
+        next.reserve(tree.size() + 3 * tree.size() / 4);
+        for (std::size_t i = 0; i < tree.size(); ++i) {
+            if (split[i]) { auto ch = tree[i].children(); next.insert(next.end(), ch.begin(), ch.end()); }
+            else next.push_back(tree[i]);
         }
-        tree.swap(next);
+        tree.swap(next);                           // children replace parent in place: still sorted
     }
 }
 
 
-inline LinearTree balanceSubtree(Quadrant block, const LinearTree& leaves) {
+inline LinearTree balanceSubtree(Quadrant block, std::span<const Quadrant> leaves) {
     const int block_level = block.level();
 
     // W, split by level: bucket[l] holds the level-1 quadrants still to process 
@@ -139,6 +141,4 @@ inline LinearTree balanceSubtree(Quadrant block, const LinearTree& leaves) {
     return R;
 }
 
-void ripple();
-
-void parallel_driver();
+#endif
