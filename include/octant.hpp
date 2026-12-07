@@ -116,7 +116,7 @@ struct Quadrant {
 
         auto [x, y, l] = retrieveXYL();
         int64_t x_l = static_cast<int64_t>(x), y_l = static_cast<int64_t>(y);
-        auto sz = size();
+        int64_t sz = static_cast<int64_t>(size());
 
         int p = 0;
         for(int i : std::array{-1, 0, 1}) {
